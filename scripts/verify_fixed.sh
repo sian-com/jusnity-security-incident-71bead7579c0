@@ -213,6 +213,11 @@ if len(published) != 1 or published[0][0] != "8080/tcp" or published[0][1].get("
 cap_drop = inspect(api_cid, "{{json .HostConfig.CapDrop}}") or []
 if "ALL" not in cap_drop:
     fail("api does not drop all capabilities: %s" % cap_drop)
+
+for name, cid in (("api", api_cid), ("gateway", gw_cid)):
+    sec_opt = inspect(cid, "{{json .HostConfig.SecurityOpt}}") or []
+    if "no-new-privileges:true" not in sec_opt:
+        fail("%s does not set no-new-privileges:true: %s" % (name, sec_opt))
 PY
 
 set +e
@@ -273,7 +278,7 @@ with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
                 fail("%s failed with sqlstate=%s (expected 42501)" % (label, exc.sqlstate))
 print("PASS [3]: 12 unneeded DB operations denied with 42501; needed columns readable.")
 PY
-echo "PASS [3]: api/db have no host ports and only internal networks; gateway is 127.0.0.1:${PORT} only; direct port refused; api uid=${pid1_uid}, cap_drop ALL."
+echo "PASS [3]: api/db have no host ports and only internal networks; gateway is 127.0.0.1:${PORT} only; direct port refused; api uid=${pid1_uid}, cap_drop ALL, no-new-privileges:true (api & gateway)."
 
 echo "=== [4] Layer 4 (access records): every download attempt in this run is recorded 1-to-1 without personal data ==="
 psql_db "SELECT coalesce(json_agg(t)::text, '[]') FROM (SELECT log_id, actor_customer_id, cert_ref, decision, http_status, created_at FROM certificate_access_logs WHERE log_id > ${start_max_id} ORDER BY log_id) t;" > "$TMP_DIR/new_logs.json"
@@ -316,7 +321,7 @@ if actual != expected:
 if any(not r.get("created_at") for r in rows):
     print("FAIL: access record without created_at", file=sys.stderr)
     sys.exit(1)
-for secret in ("山田 太郎", "佐藤 花子", "鈴木 一郎", "田中 美咲", "090-0000-00", "サンプル区", "sess_"):
+for secret in ("山田 太郎", "佐藤 花子", "鈴木 一郎", "田中 美咲", "090-0000-00", "サンプル区", "example.invalid", "sess_"):
     if secret in raw:
         print("FAIL: %r leaked into certificate_access_logs" % secret, file=sys.stderr)
         sys.exit(1)

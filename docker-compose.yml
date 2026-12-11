@@ -46,6 +46,8 @@ services:
     networks:
       - edge
       - app_net
+    security_opt:
+      - no-new-privileges:true
 
 networks:
   edge:

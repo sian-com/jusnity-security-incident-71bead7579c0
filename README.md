@@ -51,8 +51,8 @@
 |---|---|---|
 | 1 認可 | `app/main.py`：`WHERE c.cert_id = %s AND c.customer_id = %s`で検索。持ち主でない番号と存在しない番号は同じ`404 {"detail":"certificate_not_found"}`。`/api/`の応答に`Cache-Control: no-store`。`/docs`・`/openapi.json`を閉じる | 持ち主は`200`（氏名・住所・電話番号・利用量・料金）。別の顧客の番号を4つの形（そのまま・先頭に0・余分な`customer_id`・実行ごとに変える存在しない番号）で要求して同じ`404`。未ログイン・不正・期限切れ・Bearer以外の4つで`401` |
 | 2 大量取得の抑止 | `app/main.py`＋`db/init.sql`：要求を`certificate_request_events`に記録し、10分の窓の中で異なる番号が5件を超えたら`429`（`Retry-After`付き） | 1〜5件目は止まらず、6〜8件目とその後の自分の証明書は`429`。ほかの顧客は`200`のまま |
-| 3 構成・DB権限 | `docker-compose.yml`：直通ポートを削除、api・dbをinternalネットワークだけにつなぐ、`cap_drop: ALL`・`no-new-privileges`。`app/Dockerfile`：uid 10101で実行。`db/init.sql`：`portal_app`をNOSUPERUSERにし、列と操作の単位で許可 | api・dbにホストポートがなく、つながるネットワークがすべてinternal。gatewayは`127.0.0.1:23380`だけ。旧直通ポートが接続拒否。PID 1がroot以外。不要な12操作がSQLSTATE`42501` |
-| 4 記録 | `app/main.py`：取得のたびに`actor_customer_id`・`cert_ref`・`decision`・`http_status`を追記 | この実行で送った20件の取得が順番どおり1対1で記録され、氏名・電話番号・住所・セッショントークンを含まない |
+| 3 構成・DB権限 | `docker-compose.yml`：直通ポートを削除、api・dbをinternalネットワークだけにつなぐ、apiに`cap_drop: ALL`・apiとgatewayに`no-new-privileges:true`。`app/Dockerfile`：uid 10101で実行。`db/init.sql`：`portal_app`をNOSUPERUSERにし、列と操作の単位で許可 | api・dbにホストポートがなく、つながるネットワークがすべてinternal。gatewayは`127.0.0.1:23380`だけ。旧直通ポートが接続拒否。apiの`cap_drop: ALL`、api・gatewayの`no-new-privileges:true`、PID 1がroot以外。不要な12操作がSQLSTATE`42501` |
+| 4 記録 | `app/main.py`：取得のたびに`actor_customer_id`・`cert_ref`・`decision`・`http_status`を追記 | この実行で送った20件の取得が順番どおり1対1で記録され、氏名・電話番号・住所・メールアドレス・セッショントークンを含まない |
 
 **残る権限（最小権限の範囲）**：`portal_app`が読めるのは`lab_customers`の`customer_id, full_name, postal_address, phone_number`、`lab_sessions`の`session_token, customer_id, expires_at`、`payment_certificates`の証明書に載せる6列、`certificate_request_events`の`customer_id, cert_id, requested_at`です。書けるのは`certificate_access_logs`と`certificate_request_events`への追記だけです。PostgreSQLの既定により`pg_catalog`などのシステムカタログは読めます。
 
