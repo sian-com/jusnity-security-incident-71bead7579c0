@@ -50,7 +50,7 @@
 - **OS / シェル**：macOS / Linux（WindowsはWSL2）
 - **Docker / Docker Compose v2**：Docker Engine 28.0.0以降を推奨（`docker version --format '{{.Server.Version}}'`で確認）
 - **コマンド**：`curl`、`bash`、`python3`（標準ライブラリのみ）
-- **ポート**：環境変数`LAB_PORT`（既定`23380`）と`LAB_DIRECT_PORT`（既定`23381`。`main`のみ）で変えられます。`.env`ではなく、シェルの環境変数としてComposeとスクリプトの両方に渡してください。
+- **ポート**：環境変数`LAB_PORT`（既定`23380`）と`LAB_DIRECT_PORT`（既定`23381`。`main`の起動および`solution`の`verify_fixed.sh`での閉鎖確認で使用）で変えられます。`.env`ではなく、シェルの環境変数としてComposeとスクリプトの両方に渡してください。
 - 教材用セッション：`sess_demo_yamada`（山田 太郎）、`sess_demo_sato`（佐藤 花子）、`sess_demo_suzuki`（鈴木 一郎）、`sess_demo_tanaka`（田中 美咲）、`sess_demo_expired`（期限切れ）
 
 ## 演習の手順
