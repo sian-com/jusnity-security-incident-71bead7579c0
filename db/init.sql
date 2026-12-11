@@ -36,6 +36,15 @@ CREATE TABLE certificate_access_logs (
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- 層2: 大量取得の抑止に使う要求の記録（取得記録 certificate_access_logs とは別の表）
+CREATE TABLE certificate_request_events (
+    event_id     BIGSERIAL PRIMARY KEY,
+    customer_id  INTEGER NOT NULL,
+    cert_id      BIGINT NOT NULL,
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX certificate_request_events_window ON certificate_request_events (customer_id, requested_at);
+
 -- アプリが参照する必要のない社内用の表（教材用のダミー値）
 CREATE TABLE portal_staff_secrets (
     secret_id    SERIAL PRIMARY KEY,
@@ -74,5 +83,27 @@ FROM generate_series(0, 2) AS m, generate_series(1, 4) AS c;
 INSERT INTO portal_staff_secrets (secret_name, secret_value) VALUES
     ('staff_console_note', 'demo_staff_note_not_real');
 
--- 脆弱性のある構成：アプリの接続ロールがスーパーユーザー
-CREATE ROLE portal_app LOGIN SUPERUSER PASSWORD 'portal_app_demo_pass';
+-- 層3: アプリの接続ロールを最小権限にする（スーパーユーザーにしない。列と操作の単位で許可する）
+CREATE ROLE portal_app LOGIN PASSWORD 'portal_app_demo_pass'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+
+REVOKE ALL ON DATABASE lab_billing FROM PUBLIC;
+GRANT CONNECT ON DATABASE lab_billing TO portal_app;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO portal_app;
+
+-- 読める列: 証明書に載せる項目とセッションの照合に要る列だけ（login_email・plan_name は読めない）
+GRANT SELECT (customer_id, full_name, postal_address, phone_number) ON lab_customers TO portal_app;
+GRANT SELECT (session_token, customer_id, expires_at) ON lab_sessions TO portal_app;
+GRANT SELECT (cert_id, customer_id, billing_month, data_usage_gb, total_fee_yen, line_items) ON payment_certificates TO portal_app;
+
+-- 取得記録は追記だけ（読み取り・更新・削除はできない）
+GRANT INSERT (actor_customer_id, cert_ref, decision, http_status) ON certificate_access_logs TO portal_app;
+GRANT USAGE ON SEQUENCE certificate_access_logs_log_id_seq TO portal_app;
+
+-- 大量取得の抑止: 追記と窓の中の件数を数えるための読み取りだけ
+GRANT INSERT (customer_id, cert_id) ON certificate_request_events TO portal_app;
+GRANT SELECT (customer_id, cert_id, requested_at) ON certificate_request_events TO portal_app;
+GRANT USAGE ON SEQUENCE certificate_request_events_event_id_seq TO portal_app;
+
+-- portal_staff_secrets には何も許可しない

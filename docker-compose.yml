@@ -1,4 +1,4 @@
-name: jusnity-lab-d137-main
+name: jusnity-lab-d137-solution
 
 services:
   db:
@@ -9,6 +9,8 @@ services:
       POSTGRES_PASSWORD: demo_pg_root_pass_change_me
     volumes:
       - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks:
+      - db_net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lab_billing"]
       interval: 2s
@@ -22,9 +24,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # 脆弱性のある構成: ゲートウェイを通らない直通ポートが開いている
-    ports:
-      - "127.0.0.1:${LAB_DIRECT_PORT:-23381}:8000"
+    # 層3: ホストへポートを出さない（ゲートウェイ経由だけ）。internal ネットワークだけにつなぐ
+    expose:
+      - "8000"
+    networks:
+      - app_net
+      - db_net
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
   gateway:
     image: nginx:1.27-alpine
@@ -34,3 +43,13 @@ services:
       - api
     ports:
       - "127.0.0.1:${LAB_PORT:-23380}:8080"
+    networks:
+      - edge
+      - app_net
+
+networks:
+  edge:
+  app_net:
+    internal: true
+  db_net:
+    internal: true
